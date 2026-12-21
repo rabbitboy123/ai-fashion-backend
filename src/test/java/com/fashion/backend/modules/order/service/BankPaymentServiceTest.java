@@ -128,6 +128,24 @@ class BankPaymentServiceTest {
     }
 
     @Test
+    void cancellingReviewRequiredPaymentReleasesStockOnlyOnceAndKeepsReconciliationStatus() {
+        ProductVariant variant = ProductVariant.builder().id(55L).stockQuantity(2).build();
+        payment.getOrder().setItems(java.util.List.of(OrderItem.builder()
+                .productVariant(variant).quantity(3).build()));
+        payment.setStatus(PaymentStatus.REVIEW_REQUIRED);
+        when(paymentRepository.findByOrderIdForUpdate(21L)).thenReturn(Optional.of(payment));
+        when(productVariantRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(variant));
+
+        service.cancelPendingPayment(21L);
+        service.cancelPendingPayment(21L);
+
+        assertEquals(OrderStatus.CANCELLED, payment.getOrder().getStatus());
+        assertEquals(PaymentStatus.REVIEW_REQUIRED, payment.getStatus());
+        assertEquals(5, variant.getStockQuantity());
+        verify(productVariantRepository, times(1)).save(variant);
+    }
+
+    @Test
     void paidCancellationNeedsRefundEvidenceBeforeStockIsRestored() {
         ProductVariant variant = ProductVariant.builder().id(55L).stockQuantity(2).build();
         payment.getOrder().setItems(java.util.List.of(OrderItem.builder()

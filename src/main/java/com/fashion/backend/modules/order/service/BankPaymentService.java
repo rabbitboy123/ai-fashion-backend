@@ -173,6 +173,7 @@ public class BankPaymentService {
         }
         if (payment.getStatus() == PaymentStatus.REFUND_REQUIRED) return;
         if (payment.getStatus() == PaymentStatus.REVIEW_REQUIRED) {
+            if (payment.getOrder().getStatus() != OrderStatus.PENDING) return;
             releaseInventory(payment.getOrder());
             payment.getOrder().setStatus(OrderStatus.CANCELLED);
             paymentRepository.save(payment);
