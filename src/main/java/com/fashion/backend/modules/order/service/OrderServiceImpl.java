@@ -165,6 +165,12 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderResponse updateOrderStatus(Long orderId, OrderStatus status) {
+        Order snapshot = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        if (snapshot.getPaymentMethod() == PaymentMethod.BANK_TRANSFER) {
+            // Webhook and expiry processing lock payment before mutating its order.
+            bankPaymentService.lockForOrder(orderId);
+        }
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng với ID: " + orderId));
 

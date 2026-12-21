@@ -82,6 +82,12 @@ public class BankPaymentService {
     }
 
     @Transactional
+    public Payment lockForOrder(Long orderId) {
+        return paymentRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for order: " + orderId));
+    }
+
+    @Transactional
     public void processWebhook(SePayWebhookPayload payload) {
         if (payload.id() == null || payload.transferAmount() == null || payload.transferAmount().signum() <= 0) {
             throw new IllegalArgumentException("Thiếu mã giao dịch hoặc số tiền SePay không hợp lệ.");

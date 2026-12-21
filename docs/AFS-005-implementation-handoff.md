@@ -14,5 +14,5 @@ Branch: `ticket/AFS-005-payment-audit`. This supplements the earlier audit. It d
 
 - Enums are stored as strings; adding enum values requires frontend and admin UI handling before any deployment. Old rows retain their current values. Hibernate `ddl-auto=update` would add `refund_reference` and `refunded_at` columns at startup; staging schema/backup and deployment order must be reviewed before release.
 - The manual refund endpoint records an operator-entered reference as evidence; it cannot confirm bank settlement. A workflow for verifying the reference outside the app is required before user acceptance.
-- Payment and order locks use different order in webhook/expiry and admin cancellation paths. Review concurrency and database deadlock retry behavior under integration load.
+- Bank-transfer admin status updates now take the payment row lock before the order row lock, matching webhook, expiry, and manual refund processing. The initial order read is unlocked and used only to choose the locking path; payment method is not changed by the application. COD updates lock the order only. A lock-order regression test checks the admin path. Database integration/load verification is still needed for cross-order inventory contention.
 - Live webhook, bank transfer, migration and browser flows remain unverified. No production action performed.
