@@ -12,4 +12,5 @@ public interface OrderService {
     OrderResponse getOrderById(Long userId, Long orderId, boolean isAdmin);
     List<OrderResponse> getAllOrders();
     OrderResponse updateOrderStatus(Long orderId, OrderStatus status);
+    OrderResponse confirmManualRefund(Long orderId, String refundReference);
 }

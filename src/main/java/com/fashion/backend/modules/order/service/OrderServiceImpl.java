@@ -165,8 +165,23 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderResponse updateOrderStatus(Long orderId, OrderStatus status) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng với ID: " + orderId));
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            if (status == OrderStatus.CANCELLED) return mapToOrderResponse(order);
+            throw new BadRequestException("Cancelled orders cannot change status.");
+        }
+        if (order.getStatus() == OrderStatus.REFUND_REQUIRED) {
+            if (status == OrderStatus.CANCELLED) return mapToOrderResponse(order);
+            throw new BadRequestException("Order is awaiting refund confirmation.");
+        }
+        if (status == OrderStatus.REFUND_REQUIRED) {
+            throw new BadRequestException("Use cancellation to request a refund.");
+        }
+        if (status == OrderStatus.CANCELLED && order.getStatus() == OrderStatus.DELIVERED) {
+            throw new BadRequestException("Delivered orders require a separate return process.");
+        }
 
         if (order.getPaymentMethod() == PaymentMethod.BANK_TRANSFER
                 && status != OrderStatus.CANCELLED) {
@@ -178,12 +193,23 @@ public class OrderServiceImpl implements OrderService {
 
         if (order.getPaymentMethod() == PaymentMethod.BANK_TRANSFER && status == OrderStatus.CANCELLED) {
             bankPaymentService.cancelPendingPayment(orderId);
+            if (order.getStatus() == OrderStatus.REFUND_REQUIRED) return mapToOrderResponse(order);
+        } else if (order.getPaymentMethod() == PaymentMethod.COD && status == OrderStatus.CANCELLED) {
+            bankPaymentService.releaseInventory(order);
         }
 
         order.setStatus(status);
         Order updated = orderRepository.save(order);
         log.info("Cập nhật trạng thái đơn hàng #{}: {}", orderId, status);
         return mapToOrderResponse(updated);
+    }
+
+    @Override
+    public OrderResponse confirmManualRefund(Long orderId, String refundReference) {
+        bankPaymentService.confirmManualRefund(orderId, refundReference);
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        return mapToOrderResponse(order);
     }
 
     private OrderResponse mapToOrderResponse(Order order) {
@@ -223,6 +249,8 @@ public class OrderServiceImpl implements OrderService {
                 .paymentMethod(order.getPaymentMethod())
                 .paymentStatus(payment == null ? null : payment.getStatus())
                 .paymentReference(payment == null ? null : payment.getPaymentReference())
+                .refundReference(payment == null ? null : payment.getRefundReference())
+                .refundedAt(payment == null ? null : payment.getRefundedAt())
                 .paymentExpiresAt(payment == null ? null : payment.getExpiresAt())
                 .paymentQrUrl(payment == null || payment.getStatus() != PaymentStatus.PENDING
                         ? null : bankPaymentService.createQrUrl(payment))

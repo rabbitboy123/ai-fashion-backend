@@ -103,4 +103,51 @@ class BankPaymentServiceTest {
         assertEquals(5, variant.getStockQuantity());
         verify(productVariantRepository).save(variant);
     }
+
+    @Test
+    void reviewRequiredExpiryCancelsOrderOnceButKeepsTransactionForReconciliation() {
+        ProductVariant variant = ProductVariant.builder().id(55L).stockQuantity(2).build();
+        payment.getOrder().setItems(java.util.List.of(OrderItem.builder()
+                .productVariant(variant).quantity(3).build()));
+        payment.setStatus(PaymentStatus.REVIEW_REQUIRED);
+        payment.setExpiresAt(LocalDateTime.now().minusSeconds(1));
+        when(paymentRepository.findExpiredForUpdate(eq(PaymentStatus.PENDING), any(), any()))
+                .thenReturn(java.util.List.of());
+        when(paymentRepository.findReviewRequiredExpiredForUpdate(
+                eq(PaymentStatus.REVIEW_REQUIRED), eq(OrderStatus.PENDING), any(), any()))
+                .thenReturn(java.util.List.of(payment), java.util.List.of());
+        when(productVariantRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(variant));
+
+        assertEquals(1, service.expirePendingPayments());
+        assertEquals(0, service.expirePendingPayments());
+        assertEquals(OrderStatus.CANCELLED, payment.getOrder().getStatus());
+        assertEquals(PaymentStatus.REVIEW_REQUIRED, payment.getStatus());
+        assertEquals(5, variant.getStockQuantity());
+        verify(productVariantRepository, times(1)).save(variant);
+        verifyNoInteractions(transactionRepository);
+    }
+
+    @Test
+    void paidCancellationNeedsRefundEvidenceBeforeStockIsRestored() {
+        ProductVariant variant = ProductVariant.builder().id(55L).stockQuantity(2).build();
+        payment.getOrder().setItems(java.util.List.of(OrderItem.builder()
+                .productVariant(variant).quantity(3).build()));
+        payment.setStatus(PaymentStatus.PAID);
+        when(paymentRepository.findByOrderIdForUpdate(21L)).thenReturn(Optional.of(payment));
+        when(productVariantRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(variant));
+
+        service.cancelPendingPayment(21L);
+        assertEquals(PaymentStatus.REFUND_REQUIRED, payment.getStatus());
+        assertEquals(OrderStatus.REFUND_REQUIRED, payment.getOrder().getStatus());
+        verifyNoInteractions(productVariantRepository);
+
+        service.confirmManualRefund(21L, "manual-ref-123");
+        assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
+        assertEquals(OrderStatus.CANCELLED, payment.getOrder().getStatus());
+        assertEquals("manual-ref-123", payment.getRefundReference());
+        assertEquals(5, variant.getStockQuantity());
+        assertThrows(com.fashion.backend.common.exception.BadRequestException.class,
+                () -> service.confirmManualRefund(21L, "manual-ref-123"));
+        verify(productVariantRepository, times(1)).save(variant);
+    }
 }
