@@ -34,7 +34,7 @@ public class GeminiClient {
 
     /**
      * Gửi yêu cầu phân tích phối đồ Haute Couture tới Google Gemini API.
-     * TUÂN THỦ NGHIÊM NGẶT GEMINI.MD:
+     * Tuân thủ docs/AI_RECOMMENDATION_RULES.md:
      * - Chỉ truyền dữ liệu sản phẩm THẬT được chọn từ Database.
      * - Gemini tuyệt đối KHÔNG tự sáng tác sản phẩm, giá hay tồn kho.
      * - Có Fallback thông minh nếu mất kết nối hoặc hết quota.
