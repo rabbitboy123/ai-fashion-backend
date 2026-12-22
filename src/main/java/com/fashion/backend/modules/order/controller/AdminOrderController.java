@@ -2,6 +2,7 @@ package com.fashion.backend.modules.order.controller;
 
 import com.fashion.backend.common.api.ApiResponse;
 import com.fashion.backend.modules.order.dto.request.UpdateOrderStatusRequest;
+import com.fashion.backend.modules.order.dto.request.ConfirmManualRefundRequest;
 import com.fashion.backend.modules.order.dto.response.OrderResponse;
 import com.fashion.backend.modules.order.service.OrderService;
 import jakarta.validation.Valid;
@@ -35,5 +36,11 @@ public class AdminOrderController {
             @Valid @RequestBody UpdateOrderStatusRequest request) {
         OrderResponse response = orderService.updateOrderStatus(id, request.getStatus());
         return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái đơn hàng thành công", response));
+    }
+    @PostMapping("/{id}/confirm-refund")
+    public ResponseEntity<ApiResponse<OrderResponse>> confirmManualRefund(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody ConfirmManualRefundRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(orderService.confirmManualRefund(id, request.refundReference())));
     }
 }

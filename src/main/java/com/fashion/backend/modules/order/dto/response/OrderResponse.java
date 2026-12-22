@@ -26,6 +26,8 @@ public class OrderResponse {
     private PaymentMethod paymentMethod;
     private PaymentStatus paymentStatus;
     private String paymentReference;
+    private String refundReference;
+    private LocalDateTime refundedAt;
     private LocalDateTime paymentExpiresAt;
     private String paymentQrUrl;
     private String receiverName;

@@ -43,4 +43,10 @@ public class Payment {
 
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
+
+    @Column(name = "refund_reference", length = 100)
+    private String refundReference;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
 }

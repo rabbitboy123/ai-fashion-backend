@@ -32,4 +32,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findExpiredForUpdate(@Param("status") PaymentStatus status,
                                        @Param("now") LocalDateTime now,
                                        Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p where p.status = :status and p.expiresAt <= :now and p.order.status = :orderStatus order by p.expiresAt")
+    List<Payment> findReviewRequiredExpiredForUpdate(@Param("status") PaymentStatus status,
+                                                       @Param("orderStatus") com.fashion.backend.common.constant.OrderStatus orderStatus,
+                                                       @Param("now") LocalDateTime now,
+                                                       Pageable pageable);
 }

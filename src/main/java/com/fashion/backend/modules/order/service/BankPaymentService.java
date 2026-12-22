@@ -82,6 +82,12 @@ public class BankPaymentService {
     }
 
     @Transactional
+    public Payment lockForOrder(Long orderId) {
+        return paymentRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for order: " + orderId));
+    }
+
+    @Transactional
     public void processWebhook(SePayWebhookPayload payload) {
         if (payload.id() == null || payload.transferAmount() == null || payload.transferAmount().signum() <= 0) {
             throw new IllegalArgumentException("Thiếu mã giao dịch hoặc số tiền SePay không hợp lệ.");
@@ -145,21 +151,56 @@ public class BankPaymentService {
             payment.setStatus(PaymentStatus.EXPIRED);
             payment.getOrder().setStatus(OrderStatus.CANCELLED);
         }
-        return expired.size();
+        List<Payment> reviewExpired = paymentRepository.findReviewRequiredExpiredForUpdate(
+                PaymentStatus.REVIEW_REQUIRED, OrderStatus.PENDING, now, PageRequest.of(0, 100));
+        for (Payment payment : reviewExpired) {
+            releaseInventory(payment.getOrder());
+            payment.getOrder().setStatus(OrderStatus.CANCELLED);
+            paymentRepository.save(payment);
+        }
+        return expired.size() + reviewExpired.size();
     }
 
     @Transactional
     public void cancelPendingPayment(Long orderId) {
         Payment payment = paymentRepository.findByOrderIdForUpdate(orderId).orElse(null);
-        if (payment == null || payment.getStatus() != PaymentStatus.PENDING) {
-            if (payment != null && payment.getStatus() == PaymentStatus.PAID) {
-                throw new BadRequestException("Đơn đã thanh toán cần được hoàn tiền trước khi hủy.");
-            }
+        if (payment == null) return;
+        if (payment.getStatus() == PaymentStatus.PAID) {
+            payment.setStatus(PaymentStatus.REFUND_REQUIRED);
+            payment.getOrder().setStatus(OrderStatus.REFUND_REQUIRED);
+            paymentRepository.save(payment);
             return;
         }
+        if (payment.getStatus() == PaymentStatus.REFUND_REQUIRED) return;
+        if (payment.getStatus() == PaymentStatus.REVIEW_REQUIRED) {
+            if (payment.getOrder().getStatus() != OrderStatus.PENDING) return;
+            releaseInventory(payment.getOrder());
+            payment.getOrder().setStatus(OrderStatus.CANCELLED);
+            paymentRepository.save(payment);
+            return;
+        }
+        if (payment.getStatus() != PaymentStatus.PENDING) return;
         expireAndReleaseInventory(payment, LocalDateTime.now());
     }
 
+    @Transactional
+    public void confirmManualRefund(Long orderId, String refundReference) {
+        Payment payment = paymentRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for order: " + orderId));
+        if (payment.getStatus() != PaymentStatus.REFUND_REQUIRED
+                || payment.getOrder().getStatus() != OrderStatus.REFUND_REQUIRED) {
+            throw new BadRequestException("Order is not awaiting refund confirmation.");
+        }
+        if (refundReference == null || refundReference.isBlank()) {
+            throw new BadRequestException("Refund evidence reference is required.");
+        }
+        releaseInventory(payment.getOrder());
+        payment.setRefundReference(refundReference.trim());
+        payment.setRefundedAt(LocalDateTime.now());
+        payment.setStatus(PaymentStatus.REFUNDED);
+        payment.getOrder().setStatus(OrderStatus.CANCELLED);
+        paymentRepository.save(payment);
+    }
     @Transactional(readOnly = true)
     public List<PaymentReconciliationResponse> getReconciliationItems() {
         return transactionRepository.findTop100ByReviewRequiredTrueOrderByReceivedAtDesc().stream()
@@ -192,6 +233,14 @@ public class BankPaymentService {
 
     private void expireAndReleaseInventory(Payment payment, LocalDateTime now) {
         Order order = payment.getOrder();
+        releaseInventory(order);
+        order.setStatus(OrderStatus.CANCELLED);
+        payment.setStatus(PaymentStatus.EXPIRED);
+        paymentRepository.save(payment);
+        log.info("Expired unpaid bank transfer for order {} at {}", order.getId(), now);
+    }
+
+    public void releaseInventory(Order order) {
         for (OrderItem item : order.getItems()) {
             Long variantId = item.getProductVariant().getId();
             ProductVariant variant = productVariantRepository.findByIdForUpdate(variantId)
@@ -199,10 +248,6 @@ public class BankPaymentService {
             variant.setStockQuantity(variant.getStockQuantity() + item.getQuantity());
             productVariantRepository.save(variant);
         }
-        order.setStatus(OrderStatus.CANCELLED);
-        payment.setStatus(PaymentStatus.EXPIRED);
-        paymentRepository.save(payment);
-        log.info("Expired unpaid bank transfer for order {} at {}", order.getId(), now);
     }
 
     private boolean isBlank(String value) {
