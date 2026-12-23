@@ -11,6 +11,7 @@ import com.fashion.backend.modules.user.entity.User;
 import com.fashion.backend.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -34,6 +35,12 @@ public class DataInitializer implements CommandLineRunner {
     private final CartRepository cartRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${app.bootstrap.admin-email:}")
+    private String bootstrapAdminEmail = "";
+
+    @Value("${app.bootstrap.admin-password:}")
+    private String bootstrapAdminPassword = "";
+
     @Override
     @Transactional
     public void run(String... args) {
@@ -48,10 +55,22 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedAdminUser() {
-        if (!userRepository.existsByEmail("admin@aifashion.com")) {
+        if (bootstrapAdminEmail.isBlank() && bootstrapAdminPassword.isBlank()) {
+            log.info("Admin bootstrap skipped: no credentials configured.");
+            return;
+        }
+        if (bootstrapAdminEmail.isBlank() || bootstrapAdminPassword.isBlank()) {
+            throw new IllegalStateException("Both admin bootstrap email and password must be configured.");
+        }
+        if (bootstrapAdminPassword.length() < 12) {
+            throw new IllegalStateException("Admin bootstrap password must contain at least 12 characters.");
+        }
+
+        String adminEmail = bootstrapAdminEmail.trim();
+        if (!userRepository.existsByEmail(adminEmail)) {
             User admin = User.builder()
-                    .email("admin@aifashion.com")
-                    .password(passwordEncoder.encode("admin123"))
+                    .email(adminEmail)
+                    .password(passwordEncoder.encode(bootstrapAdminPassword))
                     .fullName("Quản Trị Viên Atelier")
                     .role(RoleType.ROLE_ADMIN)
                     .build();
@@ -59,7 +78,7 @@ public class DataInitializer implements CommandLineRunner {
 
             Cart cart = Cart.builder().user(savedAdmin).build();
             cartRepository.save(cart);
-            log.info("Seeded default admin user: admin@aifashion.com");
+            log.info("Seeded admin user from explicit bootstrap configuration.");
         }
     }
 

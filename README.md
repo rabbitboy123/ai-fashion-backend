@@ -36,8 +36,11 @@ Set secrets and service details through the runtime environment. Do not commit c
 | `SEPAY_WEBHOOK_SECRET` | Secret used to verify SePay webhook signatures |
 | `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Bank account details for checkout |
 | `GEMINI_API_KEY` | Optional AI recommendation provider key |
+| `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` | Optional one-time admin creation on an empty account set; both required, password at least 12 characters. Existing accounts are never updated. Keep these values out of source control and remove them after initial provisioning. |
 
 Password reset delivery requires a working SMTP service. Bank transfer confirmation requires a correctly configured SePay webhook and VietQR account. Keep webhook and signing secrets private, and use separate values for production.
+
+The application no longer creates an admin account with hard-coded credentials. Removing the old seed does not change any admin account already stored in a database. Check and rotate any previously seeded admin password separately before considering this remediation complete.
 
 ## API and Operations
 
