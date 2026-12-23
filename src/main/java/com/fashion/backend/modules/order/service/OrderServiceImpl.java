@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -257,7 +258,8 @@ public class OrderServiceImpl implements OrderService {
                 .paymentReference(payment == null ? null : payment.getPaymentReference())
                 .refundReference(payment == null ? null : payment.getRefundReference())
                 .refundedAt(payment == null ? null : payment.getRefundedAt())
-                .paymentExpiresAt(payment == null ? null : payment.getExpiresAt())
+                .paymentExpiresAt(payment == null || payment.getExpiresAt() == null ? null
+                        : payment.getExpiresAt().atZone(ZoneId.systemDefault()).toOffsetDateTime())
                 .paymentQrUrl(payment == null || payment.getStatus() != PaymentStatus.PENDING
                         ? null : bankPaymentService.createQrUrl(payment))
                 .receiverName(order.getReceiverName())
