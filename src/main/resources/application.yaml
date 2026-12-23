@@ -60,6 +60,9 @@ app:
       template: ${VIETQR_TEMPLATE:compact2}
 
 management:
+  health:
+    mail:
+      enabled: ${MAIL_HEALTH_ENABLED:false}
   endpoints:
     web:
       exposure:
