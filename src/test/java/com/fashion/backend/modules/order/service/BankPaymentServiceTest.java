@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -70,6 +71,9 @@ class BankPaymentServiceTest {
                 "duplicate", new BigDecimal("250000"), null));
 
         verifyNoInteractions(paymentRepository);
+        InOrder calls = inOrder(transactionRepository);
+        calls.verify(transactionRepository).lockSepayTransactionId(1001L);
+        calls.verify(transactionRepository).existsBySepayTransactionId(1001L);
         verify(transactionRepository, never()).save(any(PaymentTransaction.class));
     }
 

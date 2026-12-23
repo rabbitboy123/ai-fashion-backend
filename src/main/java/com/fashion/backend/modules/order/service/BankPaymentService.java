@@ -92,6 +92,7 @@ public class BankPaymentService {
         if (payload.id() == null || payload.transferAmount() == null || payload.transferAmount().signum() <= 0) {
             throw new IllegalArgumentException("Thiếu mã giao dịch hoặc số tiền SePay không hợp lệ.");
         }
+        transactionRepository.lockSepayTransactionId(payload.id());
         if (transactionRepository.existsBySepayTransactionId(payload.id())) {
             return;
         }
