@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,7 +29,7 @@ public class OrderResponse {
     private String paymentReference;
     private String refundReference;
     private LocalDateTime refundedAt;
-    private LocalDateTime paymentExpiresAt;
+    private OffsetDateTime paymentExpiresAt;
     private String paymentQrUrl;
     private String receiverName;
     private String receiverPhone;
