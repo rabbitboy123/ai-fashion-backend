@@ -33,6 +33,7 @@ Set secrets and service details through the runtime environment. Do not commit c
 | `JWT_SECRET` | JWT signing key (at least 32 UTF-8 bytes) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP server for password reset codes |
 | `MAIL_FROM` | Sender address for reset emails |
+| `MAIL_HEALTH_ENABLED` | Set to `true` after configuring working SMTP to include mail delivery in `/actuator/health`; defaults to `false` while email delivery is not configured |
 | `SEPAY_WEBHOOK_SECRET` | Secret used to verify SePay webhook signatures |
 | `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Bank account details for checkout |
 | `GEMINI_API_KEY` | Optional AI recommendation provider key |
@@ -47,6 +48,7 @@ The application no longer creates an admin account with hard-coded credentials. 
 - Swagger UI: `/swagger-ui.html`
 - OpenAPI JSON: `/v3/api-docs`
 - Liveness/readiness health: `/actuator/health/liveness` and `/actuator/health/readiness`
+- Overall health: `/actuator/health` checks application dependencies; SMTP is checked only when `MAIL_HEALTH_ENABLED=true`. This setting does not enable email delivery.
 - Public catalog: `GET /api/products`, `GET /api/categories`
 - Auth: `/api/auth`; password reset: `/api/auth/forgot-password` and `/api/auth/reset-password`
 - Cart and orders: `/api/cart`, `/api/orders`
