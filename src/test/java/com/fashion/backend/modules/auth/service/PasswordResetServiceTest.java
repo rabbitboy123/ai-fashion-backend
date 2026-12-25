@@ -12,9 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -32,15 +29,14 @@ class PasswordResetServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private PasswordResetCodeRepository resetCodeRepository;
     @Mock private PasswordEncoder passwordEncoder;
-    @Mock private JavaMailSender mailSender;
+    @Mock private ResetCodeSender resetCodeSender;
 
     private PasswordResetService service;
     private User user;
 
     @BeforeEach
     void setUp() {
-        service = new PasswordResetService(userRepository, resetCodeRepository, passwordEncoder, mailSender);
-        ReflectionTestUtils.setField(service, "fromAddress", "no-reply@example.test");
+        service = new PasswordResetService(userRepository, resetCodeRepository, passwordEncoder, resetCodeSender);
         ReflectionTestUtils.setField(service, "expirationMinutes", 10L);
         ReflectionTestUtils.setField(service, "resendCooldownSeconds", 60L);
         ReflectionTestUtils.setField(service, "maxAttempts", 5);
@@ -60,10 +56,9 @@ class PasswordResetServiceTest {
         assertEquals("encoded-code", codeCaptor.getValue().getCodeHash());
         assertTrue(codeCaptor.getValue().getExpiresAt().isAfter(LocalDateTime.now()));
 
-        ArgumentCaptor<SimpleMailMessage> mailCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(mailCaptor.capture());
-        String body = mailCaptor.getValue().getText();
-        assertTrue(Pattern.compile("\\b\\d{6}\\b").matcher(body).find());
+        ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+        verify(resetCodeSender).send(eq("user@example.test"), code.capture(), eq(10L));
+        assertTrue(Pattern.compile("\\d{6}").matcher(code.getValue()).matches());
     }
 
     @Test
@@ -76,7 +71,7 @@ class PasswordResetServiceTest {
 
         service.requestCode(new ForgotPasswordRequest("user@example.test"));
 
-        verify(mailSender, never()).send(any(SimpleMailMessage.class));
+        verifyNoInteractions(resetCodeSender);
         verify(resetCodeRepository, never()).save(any(PasswordResetCode.class));
     }
 
@@ -85,7 +80,8 @@ class PasswordResetServiceTest {
         when(userRepository.findByEmailForUpdate("user@example.test")).thenReturn(Optional.of(user));
         when(resetCodeRepository.findByUserIdForUpdate(7L)).thenReturn(Optional.empty());
         when(passwordEncoder.encode(any())).thenReturn("encoded-code");
-        doThrow(new MailSendException("SMTP unavailable")).when(mailSender).send(any(SimpleMailMessage.class));
+        doThrow(new ResetCodeDeliveryException("Resend unavailable"))
+                .when(resetCodeSender).send(anyString(), anyString(), anyLong());
 
         service.requestCode(new ForgotPasswordRequest("user@example.test"));
 
