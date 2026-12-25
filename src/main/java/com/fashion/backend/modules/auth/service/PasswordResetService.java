@@ -9,9 +9,6 @@ import com.fashion.backend.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.MailException;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,10 +27,7 @@ public class PasswordResetService {
     private final UserRepository userRepository;
     private final PasswordResetCodeRepository resetCodeRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JavaMailSender mailSender;
-
-    @Value("${app.mail.from}")
-    private String fromAddress;
+    private final ResetCodeSender resetCodeSender;
 
     @Value("${app.password-reset.code-expiration-minutes:10}")
     private long expirationMinutes;
@@ -68,16 +62,10 @@ public class PasswordResetService {
         resetCodeRepository.save(record);
 
         try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom(fromAddress);
-            message.setTo(user.getEmail());
-            message.setSubject("Mã đặt lại mật khẩu");
-            message.setText("Mã xác minh của bạn là " + code + ". Mã có hiệu lực trong "
-                    + expirationMinutes + " phút. Nếu bạn không yêu cầu, hãy bỏ qua email này.");
-            mailSender.send(message);
-        } catch (MailException ex) {
+            resetCodeSender.send(user.getEmail(), code, expirationMinutes);
+        } catch (ResetCodeDeliveryException ex) {
             record.setExpiresAt(now);
-            // Do not lock the user out of retrying if the SMTP server is temporarily unavailable.
+            // Do not lock the user out of retrying if the email provider is unavailable.
             record.setLastSentAt(now.minusSeconds(resendCooldownSeconds));
             resetCodeRepository.save(record);
             log.warn("Password reset email delivery failed for user id {}: {}",
