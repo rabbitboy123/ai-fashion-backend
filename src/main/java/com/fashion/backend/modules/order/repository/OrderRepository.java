@@ -10,11 +10,21 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByUserIdOrderByCreatedAtDesc(Long userId);
     List<Order> findAllByOrderByCreatedAtDesc();
+
+    @Query("select o.user.id as userId, count(o) as orderCount from Order o "
+            + "where o.user.id in :userIds group by o.user.id")
+    List<CustomerOrderCount> countOrdersByCustomerIds(@Param("userIds") Collection<Long> userIds);
+
+    interface CustomerOrderCount {
+        Long getUserId();
+        long getOrderCount();
+    }
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")

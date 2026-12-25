@@ -3,6 +3,9 @@ package com.fashion.backend.modules.user.repository;
 import com.fashion.backend.modules.user.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import com.fashion.backend.common.constant.RoleType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
@@ -18,4 +21,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.email = :email")
     Optional<User> findByEmailForUpdate(@Param("email") String email);
     boolean existsByEmail(String email);
+
+    @Query("select u from User u where u.role = :role and "
+            + "(:query = '' or lower(u.email) like lower(concat('%', :query, '%')) "
+            + "or lower(u.fullName) like lower(concat('%', :query, '%')))")
+    Page<User> searchByRole(@Param("role") RoleType role,
+                            @Param("query") String query,
+                            Pageable pageable);
 }
