@@ -37,6 +37,8 @@ public class AIRecommendRequest {
 
     private GenderTarget genderTarget;
 
+    private boolean generateAdvice;
+
     @AssertTrue(message = "Ngân sách tối thiểu không được lớn hơn ngân sách tối đa")
     public boolean isBudgetRangeValid() {
         return budgetMin == null || budgetMax == null || budgetMin.compareTo(budgetMax) <= 0;

@@ -1,5 +1,7 @@
 package com.fashion.backend.modules.ai.service;
 
+import com.fashion.backend.modules.ai.AdviceSource;
+import com.fashion.backend.common.constant.ProductStatus;
 import com.fashion.backend.modules.ai.client.GeminiClient;
 import com.fashion.backend.modules.ai.dto.request.AIRecommendRequest;
 import com.fashion.backend.modules.ai.dto.response.AIProductItemResponse;
@@ -43,6 +45,7 @@ public class AIServiceImpl implements AIService {
         if (topProducts.isEmpty()) {
             return AIRecommendResponse.builder()
                     .advice("Rất tiếc hiện tại Atelier chưa có sản phẩm phù hợp với tiêu chí đã chọn.")
+                    .adviceSource(AdviceSource.CATALOG)
                     .scoreAvg(0)
                     .items(Collections.emptyList())
                     .createdAt(LocalDateTime.now())
@@ -50,7 +53,7 @@ public class AIServiceImpl implements AIService {
         }
 
         // 2. Gọi Google Gemini API để tạo lời bình thời trang Haute Couture (kèm Fallback)
-        String stylingAdvice = geminiClient.generateStylingAdvice(request, topProducts);
+        GeminiClient.Advice stylingAdvice = geminiClient.generateStylingAdvice(request, topProducts);
 
         // 3. Tính điểm trung bình của bộ trang phục
         double avg = topProducts.stream().mapToInt(AIProductItemResponse::getScore).average().orElse(90.0);
@@ -74,7 +77,8 @@ public class AIServiceImpl implements AIService {
                         .budgetMin(request.getBudgetMin())
                         .budgetMax(request.getBudgetMax())
                         .recommendedProductIds(productIdsStr)
-                        .aiExplanation(stylingAdvice)
+                        .aiExplanation(stylingAdvice.text())
+                        .adviceSource(stylingAdvice.source())
                         .build();
 
                 AIRecommendation saved = aiRecommendationRepository.save(rec);
@@ -86,7 +90,8 @@ public class AIServiceImpl implements AIService {
 
         return AIRecommendResponse.builder()
                 .recommendationId(savedId)
-                .advice(stylingAdvice)
+                .advice(stylingAdvice.text())
+                .adviceSource(stylingAdvice.source())
                 .scoreAvg(scoreAvg)
                 .items(topProducts)
                 .createdAt(LocalDateTime.now())
@@ -113,6 +118,7 @@ public class AIServiceImpl implements AIService {
             return AIRecommendResponse.builder()
                     .recommendationId(rec.getId())
                     .advice(rec.getAiExplanation())
+                    .adviceSource(rec.getAdviceSource())
                     .scoreAvg(95)
                     .items(items)
                     .createdAt(rec.getCreatedAt())
@@ -121,7 +127,8 @@ public class AIServiceImpl implements AIService {
     }
 
     private AIProductItemResponse mapProductToItemResponse(Product p) {
-        List<AIVariantItemResponse> variants = (p.getVariants() == null) ? Collections.emptyList() :
+        List<AIVariantItemResponse> variants =
+                p.getStatus() != ProductStatus.ACTIVE || p.getVariants() == null ? Collections.emptyList() :
                 p.getVariants().stream()
                         .map(v -> AIVariantItemResponse.builder()
                                 .id(v.getId())
