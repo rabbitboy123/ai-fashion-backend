@@ -1,5 +1,6 @@
 package com.fashion.backend.modules.ai.entity;
 
+import com.fashion.backend.modules.ai.AdviceSource;
 import com.fashion.backend.modules.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -45,6 +46,10 @@ public class AIRecommendation {
 
     @Column(name = "ai_explanation", columnDefinition = "TEXT")
     private String aiExplanation;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "advice_source", length = 16)
+    private AdviceSource adviceSource;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
