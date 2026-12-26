@@ -1,0 +1,93 @@
+name: Kiểm tra image backend cho staging
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Đẩy image đã kiểm tra lên GHCR để dùng trên staging
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: aifashion
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/aifashion
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ci-only
+      JWT_SECRET: disposable-ci-only-signing-secret-for-localhost-123456789
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test và đóng gói backend
+        run: bash mvnw -B -ntp clean verify
+      - name: Build image từ JAR vừa kiểm tra
+        run: |
+          mkdir "$RUNNER_TEMP/image"
+          cp target/*.jar "$RUNNER_TEMP/image/app.jar"
+          docker build -f ci/Dockerfile.runtime -t backend-staging:verified "$RUNNER_TEMP/image"
+      - name: Chạy image và kiểm tra health, sản phẩm, AI Stylist
+        run: |
+          docker run -d --network host --name backend -e SPRING_DATASOURCE_URL \
+            -e SPRING_DATASOURCE_USERNAME -e SPRING_DATASOURCE_PASSWORD -e JWT_SECRET backend-staging:verified
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 \
+            http://localhost:8080/actuator/health | jq -e '.status == "UP"'
+          curl -fsS 'http://localhost:8080/api/products?size=1' | jq -e '.data.content | length == 1'
+          curl -fsS -H 'Content-Type: application/json' -d '{"occasion":"casual","style":"minimal","generateAdvice":false}' \
+            http://localhost:8080/api/ai/recommend | jq -e '.data.adviceSource == "CATALOG" and (.data.items | length > 0)'
+      - name: Ghi log khi container lỗi
+        if: failure()
+        run: docker logs backend 2>&1 | tail -100
+      - name: Lưu đúng image đã chạy thử
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        run: docker save backend-staging:verified | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          name: staging-image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: staging-image
+      - name: Đẩy image staging và ghi lại digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker load -i image.tar.gz
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:staging-${GITHUB_SHA}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag backend-staging:verified "$image"
+          docker push "$image"
+          docker inspect --format '{{index .RepoDigests 0}}' "$image" >> "$GITHUB_STEP_SUMMARY"
