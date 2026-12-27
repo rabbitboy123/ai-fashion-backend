@@ -1,11 +1,15 @@
 package com.fashion.backend.modules.order.controller;
 
 import com.fashion.backend.common.api.ApiResponse;
+import com.fashion.backend.modules.order.dto.request.AdminOrderGroup;
 import com.fashion.backend.modules.order.dto.request.UpdateOrderStatusRequest;
 import com.fashion.backend.modules.order.dto.request.ConfirmManualRefundRequest;
 import com.fashion.backend.modules.order.dto.response.OrderResponse;
+import com.fashion.backend.modules.order.dto.response.AdminOrderPageResponse;
 import com.fashion.backend.modules.order.service.OrderService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +32,13 @@ public class AdminOrderController {
     public ResponseEntity<ApiResponse<List<OrderResponse>>> getAllOrders() {
         List<OrderResponse> response = orderService.getAllOrders();
         return ResponseEntity.ok(ApiResponse.success("Lấy toàn bộ đơn hàng thành công", response));
+    }
+
+    @GetMapping("/page")
+    public ApiResponse<AdminOrderPageResponse> getOrderPage(
+            @RequestParam(defaultValue = "0") @Min(0) @Max(Integer.MAX_VALUE / 5) int page,
+            @RequestParam(defaultValue = "ALL") AdminOrderGroup group) {
+        return ApiResponse.success(orderService.getAdminOrderPage(page, group));
     }
 
     @PutMapping("/{id}/status")
