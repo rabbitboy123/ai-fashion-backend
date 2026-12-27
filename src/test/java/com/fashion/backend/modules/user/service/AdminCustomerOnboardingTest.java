@@ -1,17 +1,20 @@
 package com.fashion.backend.modules.user.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fashion.backend.modules.auth.service.ResetCodeSender;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -19,63 +22,64 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "app.bootstrap.admin-email=admin-onboarding@example.test",
         "app.bootstrap.admin-password=Onboarding-test-only"
 })
-@AutoConfigureMockMvc
 class AdminCustomerOnboardingTest {
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper mapper;
+    @Autowired TestRestTemplate http;
     @MockBean ResetCodeSender mail;
 
     @Test
     void createsCustomerWhoSetsTheirOwnPasswordByEmail() throws Exception {
+        http.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
         String admin = login("admin-onboarding@example.test", "Onboarding-test-only");
         String email = "new-" + UUID.randomUUID() + "@example.test";
         String fullName = "Khách kiểm thử";
-        Map<String, String> customer = Map.of("email", email.toUpperCase(java.util.Locale.ROOT), "fullName", fullName);
+        Map<String, String> customer = Map.of("email", email.toUpperCase(Locale.ROOT), "fullName", fullName);
 
-        submit("/api/admin/customers", customer, null).andExpect(status().isUnauthorized());
-        submit("/api/admin/customers", customer, admin)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.email").value(email))
-                .andExpect(jsonPath("$.data.fullName").value(fullName))
-                .andExpect(jsonPath("$.data.password").doesNotExist());
-        submit("/api/admin/customers", Map.of("email", email, "fullName", "Tên khác"), admin)
-                .andExpect(status().isConflict());
-        submit("/api/auth/login", Map.of("email", email, "password", "Test-password"), null)
-                .andExpect(status().isBadRequest());
+        submit("/api/admin/customers", customer, null, 401);
+        JsonNode created = submit("/api/admin/customers", customer, admin, 201).path("data");
+        assertEquals(email, created.path("email").asText());
+        assertEquals(fullName, created.path("fullName").asText());
+        assertFalse(created.has("password"));
+        submit("/api/admin/customers", Map.of("email", email, "fullName", "Tên khác"), admin, 409);
+        submit("/api/auth/login", Map.of("email", email, "password", "Test-password"), null, 400);
         verifyNoInteractions(mail);
 
-        submit("/api/auth/forgot-password", Map.of("email", email), null).andExpect(status().isAccepted());
+        submit("/api/auth/forgot-password", Map.of("email", email), null, 202);
         var code = ArgumentCaptor.forClass(String.class);
         verify(mail).send(eq(email), code.capture(), anyLong());
 
         Map<String, String> reset = Map.of("email", email, "code", code.getValue(), "newPassword", "My-test-password");
-        submit("/api/auth/reset-password", reset, null).andExpect(status().isOk());
-        submit("/api/auth/reset-password", reset, null).andExpect(status().isBadRequest());
+        submit("/api/auth/reset-password", reset, null, 200);
+        submit("/api/auth/reset-password", reset, null, 400);
 
         String token = login(email, "My-test-password");
-        mvc.perform(get("/api/cart").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
-        submit("/api/admin/customers", customer, token).andExpect(status().isForbidden());
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        var cart = http.exchange("/api/cart", HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
+        assertEquals(200, cart.getStatusCode().value());
+        assertTrue(cart.getBody().at("/data/items").isArray());
+        assertEquals(0, cart.getBody().at("/data/items").size());
+        submit("/api/admin/customers", customer, token, 403);
     }
 
     private String login(String email, String password) throws Exception {
-        var response = submit("/api/auth/login", Map.of("email", email, "password", password), null)
-                .andExpect(status().isOk()).andReturn().getResponse();
-        return mapper.readTree(response.getContentAsString()).at("/data/accessToken").asText();
+        return submit("/api/auth/login", Map.of("email", email, "password", password), null, 200)
+                .at("/data/accessToken").asText();
     }
 
-    private ResultActions submit(String path, Map<String, String> body, String token) throws Exception {
-        var request = post(path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(body));
-        if (token != null) request.header("Authorization", "Bearer " + token);
-        return mvc.perform(request);
+    private JsonNode submit(String path, Map<String, String> body, String token, int expected) {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (token != null) headers.setBearerAuth(token);
+        var response = http.postForEntity(path, new HttpEntity<>(body, headers), JsonNode.class);
+        assertEquals(expected, response.getStatusCode().value(), path);
+        return response.getBody();
     }
 }
