@@ -3,6 +3,7 @@ package com.fashion.backend.modules.user.entity;
 import com.fashion.backend.common.constant.RoleType;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -39,11 +40,13 @@ public class User {
     private RoleType role = RoleType.ROLE_CUSTOMER;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "varchar(16) default 'ACTIVE'")
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'ACTIVE'")
     @Builder.Default
     private CustomerStatus status = CustomerStatus.ACTIVE;
 
-    @Column(nullable = false, columnDefinition = "bigint default 0")
+    @Column(nullable = false)
+    @ColumnDefault("0")
     private long sessionVersion;
 
     @Column(length = 10)
