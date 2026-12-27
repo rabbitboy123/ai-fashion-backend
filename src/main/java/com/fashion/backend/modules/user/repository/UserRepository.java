@@ -24,6 +24,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.email = :email")
     Optional<User> findByEmailForUpdate(@Param("email") String email);
     boolean existsByEmail(String email);
+    boolean existsByEmailIgnoreCase(String email);
 
     @Query("select u from User u where u.role = :role and "
             + "(:query = '' or lower(u.email) like lower(concat('%', :query, '%')) "
