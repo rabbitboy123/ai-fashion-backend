@@ -1,7 +1,9 @@
 package com.fashion.backend.modules.product.service;
 
 import com.fashion.backend.common.api.PageResponse;
+import com.fashion.backend.common.exception.ConflictException;
 import com.fashion.backend.common.exception.ResourceNotFoundException;
+import com.fashion.backend.modules.product.repository.ProductVariantRepository.VariantUsage;
 import com.fashion.backend.modules.product.dto.request.ProductFilterRequest;
 import com.fashion.backend.modules.product.dto.response.CategoryResponse;
 import com.fashion.backend.modules.product.dto.response.ProductDetailResponse;
@@ -34,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -161,10 +165,31 @@ public class ProductServiceImpl implements ProductService {
     }
 
     public List<ProductDetailResponse> getAllProductsForAdmin() {
-        return productRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+        List<ProductDetailResponse> products = productRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
                 .stream()
                 .map(this::mapToDetailResponse)
-                .collect(Collectors.toList());
+                .toList();
+        includeDeletionStatus(products.stream().flatMap(p -> p.getVariants().stream()).toList());
+        return products;
+    }
+
+    private static String deletionBlock(VariantUsage usage) {
+        if (usage.getOrdered()) return "Biến thể đã có trong đơn hàng.";
+        if (usage.getInCart()) return "Biến thể đang có trong giỏ hàng.";
+        return null;
+    }
+
+    private void includeDeletionStatus(List<ProductVariantResponse> variants) {
+        if (variants.isEmpty()) return;
+        List<Long> ids = variants.stream().map(ProductVariantResponse::getId).toList();
+        Map<Long, VariantUsage> usage = productVariantRepository.findUsage(ids).stream()
+                .collect(Collectors.toMap(VariantUsage::getId, Function.identity()));
+        for (ProductVariantResponse variant : variants) {
+            VariantUsage current = usage.get(variant.getId());
+            String reason = current == null ? "Biến thể không còn tồn tại." : deletionBlock(current);
+            variant.setCanDelete(reason == null);
+            variant.setDeleteBlockedReason(reason);
+        }
     }
 
     @Transactional
@@ -207,7 +232,9 @@ public class ProductServiceImpl implements ProductService {
         productVariantRepository.save(defaultVariant);
         saved.setVariants(new ArrayList<>(List.of(defaultVariant)));
 
-        return mapToDetailResponse(saved);
+        ProductDetailResponse response = mapToDetailResponse(saved);
+        includeDeletionStatus(response.getVariants());
+        return response;
     }
 
     @Transactional
@@ -232,7 +259,9 @@ public class ProductServiceImpl implements ProductService {
         }
 
         Product saved = productRepository.save(product);
-        return mapToDetailResponse(saved);
+        ProductDetailResponse response = mapToDetailResponse(saved);
+        includeDeletionStatus(response.getVariants());
+        return response;
     }
 
     @Transactional
@@ -304,13 +333,18 @@ public class ProductServiceImpl implements ProductService {
         }
 
         ProductVariant saved = productVariantRepository.save(variant);
-        return mapToVariantResponse(saved);
+        ProductVariantResponse response = mapToVariantResponse(saved);
+        includeDeletionStatus(List.of(response));
+        return response;
     }
 
     @Transactional
     public void deleteVariant(Long variantId) {
-        ProductVariant variant = productVariantRepository.findById(variantId)
+        ProductVariant variant = productVariantRepository.lockForDeletion(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể với ID: " + variantId));
+        VariantUsage usage = productVariantRepository.findUsage(List.of(variantId)).get(0);
+        String reason = deletionBlock(usage);
+        if (reason != null) throw new ConflictException(reason);
         productVariantRepository.delete(variant);
     }
 
@@ -320,7 +354,9 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể với ID: " + variantId));
         variant.setStockQuantity(newStock != null && newStock >= 0 ? newStock : 0);
         ProductVariant saved = productVariantRepository.save(variant);
-        return mapToVariantResponse(saved);
+        ProductVariantResponse response = mapToVariantResponse(saved);
+        includeDeletionStatus(List.of(response));
+        return response;
     }
 
     public ProductVariantResponse mapToVariantResponse(ProductVariant variant) {

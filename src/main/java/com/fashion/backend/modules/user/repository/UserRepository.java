@@ -17,6 +17,9 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
+    @Query(value = "select * from users where id = :id and role = 'ROLE_CUSTOMER' for update", nativeQuery = true)
+    Optional<User> lockCustomer(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.email = :email")
     Optional<User> findByEmailForUpdate(@Param("email") String email);

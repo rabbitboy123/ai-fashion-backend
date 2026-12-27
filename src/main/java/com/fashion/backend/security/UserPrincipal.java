@@ -2,6 +2,7 @@ package com.fashion.backend.security;
 
 import com.fashion.backend.modules.user.entity.User;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fashion.backend.modules.user.entity.CustomerStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,6 +24,8 @@ public class UserPrincipal implements UserDetails {
     @JsonIgnore
     private final String password;
     private final String fullName;
+    private final boolean locked;
+    private final long sessionVersion;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public static UserPrincipal create(User user) {
@@ -35,6 +38,8 @@ public class UserPrincipal implements UserDetails {
                 .email(user.getEmail())
                 .password(user.getPassword())
                 .fullName(user.getFullName())
+                .locked(user.getStatus() == CustomerStatus.LOCKED)
+                .sessionVersion(user.getSessionVersion())
                 .authorities(authorities)
                 .build();
     }
@@ -61,7 +66,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return true;
+        return !locked;
     }
 
     @Override

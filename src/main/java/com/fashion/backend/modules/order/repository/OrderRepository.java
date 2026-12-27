@@ -14,6 +14,7 @@ import java.util.Collection;
 
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
+    boolean existsByUserId(Long userId);
     List<Order> findByUserIdOrderByCreatedAtDesc(Long userId);
     List<Order> findAllByOrderByCreatedAtDesc();
 
