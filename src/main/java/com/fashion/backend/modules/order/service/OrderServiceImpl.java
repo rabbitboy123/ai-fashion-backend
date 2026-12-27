@@ -1,6 +1,7 @@
 package com.fashion.backend.modules.order.service;
 
 import com.fashion.backend.common.constant.OrderStatus;
+import com.fashion.backend.common.api.PageResponse;
 import com.fashion.backend.common.constant.PaymentMethod;
 import com.fashion.backend.common.constant.PaymentStatus;
 import com.fashion.backend.common.exception.BadRequestException;
@@ -10,6 +11,8 @@ import com.fashion.backend.modules.cart.entity.CartItem;
 import com.fashion.backend.modules.cart.repository.CartItemRepository;
 import com.fashion.backend.modules.cart.repository.CartRepository;
 import com.fashion.backend.modules.order.dto.request.CreateOrderRequest;
+import com.fashion.backend.modules.order.dto.request.AdminOrderGroup;
+import com.fashion.backend.modules.order.dto.response.AdminOrderPageResponse;
 import com.fashion.backend.modules.order.dto.response.OrderItemResponse;
 import com.fashion.backend.modules.order.dto.response.OrderResponse;
 import com.fashion.backend.modules.order.entity.Order;
@@ -23,6 +26,8 @@ import com.fashion.backend.modules.user.entity.User;
 import com.fashion.backend.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -162,6 +167,18 @@ public class OrderServiceImpl implements OrderService {
         return orders.stream()
                 .map(this::mapToOrderResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOrderPageResponse getAdminOrderPage(int page, AdminOrderGroup group) {
+        var pageable = PageRequest.of(page, 5, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var orders = group == AdminOrderGroup.ALL
+                ? orderRepository.findAll(pageable)
+                : orderRepository.findByStatusIn(group.statuses(), pageable);
+        var totals = orderRepository.sumOrderTotals();
+        return new AdminOrderPageResponse(PageResponse.from(orders.map(this::mapToOrderResponse)),
+                totals.getOrderCount(), totals.getOrderValue());
     }
 
     @Override
