@@ -38,6 +38,14 @@ public class User {
     @Builder.Default
     private RoleType role = RoleType.ROLE_CUSTOMER;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "varchar(16) default 'ACTIVE'")
+    @Builder.Default
+    private CustomerStatus status = CustomerStatus.ACTIVE;
+
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long sessionVersion;
+
     @Column(length = 10)
     private String gender;
 

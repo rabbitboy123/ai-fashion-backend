@@ -5,6 +5,12 @@ import com.fashion.backend.common.api.PageResponse;
 import com.fashion.backend.modules.user.dto.response.AdminCustomerDetailResponse;
 import com.fashion.backend.modules.user.dto.response.AdminCustomerSummaryResponse;
 import com.fashion.backend.modules.user.service.AdminCustomerService;
+import com.fashion.backend.modules.user.service.AdminCustomerManagementService;
+import com.fashion.backend.modules.user.entity.CustomerStatus;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
@@ -12,6 +18,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +35,28 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminCustomerController {
 
     private final AdminCustomerService customerService;
+    private final AdminCustomerManagementService management;
+
+    public record EditCustomerRequest(@NotBlank @Size(max = 100) String fullName) {}
+    public record StatusRequest(@NotNull CustomerStatus status) {}
+
+    @PatchMapping("/{id}")
+    public ApiResponse<AdminCustomerDetailResponse> update(@PathVariable @Positive Long id,
+            @Valid @RequestBody EditCustomerRequest request) {
+        return ApiResponse.success(management.updateName(id, request.fullName()));
+    }
+
+    @PatchMapping("/{id}/status")
+    public ApiResponse<AdminCustomerDetailResponse> changeStatus(@PathVariable @Positive Long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ApiResponse.success(management.updateStatus(id, request.status()));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
+        management.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<AdminCustomerSummaryResponse>>> search(

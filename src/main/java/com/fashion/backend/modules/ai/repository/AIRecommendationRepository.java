@@ -8,5 +8,6 @@ import java.util.List;
 
 @Repository
 public interface AIRecommendationRepository extends JpaRepository<AIRecommendation, Long> {
+    void deleteByUserId(Long userId);
     List<AIRecommendation> findByUserIdOrderByCreatedAtDesc(Long userId);
 }

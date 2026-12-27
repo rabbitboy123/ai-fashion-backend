@@ -3,6 +3,7 @@ package com.fashion.backend.modules.product.dto.response;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
@@ -23,4 +24,8 @@ public class ProductVariantResponse {
     private BigDecimal additionalPrice;
     private BigDecimal finalPrice;
     private String imageUrl;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean canDelete;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String deleteBlockedReason;
 }

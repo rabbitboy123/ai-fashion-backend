@@ -218,10 +218,24 @@ class ProductServiceTest {
     @Test
     @DisplayName("deleteVariant xóa biến thể sản phẩm khỏi cơ sở dữ liệu")
     void deleteVariant_ShouldRemoveVariant() {
-        when(productVariantRepository.findById(100L)).thenReturn(Optional.of(sampleVariant));
+        var usage = mock(ProductVariantRepository.VariantUsage.class);
+        when(productVariantRepository.findUsage(List.of(100L))).thenReturn(List.of(usage));
+        when(productVariantRepository.lockForDeletion(100L)).thenReturn(Optional.of(sampleVariant));
 
         productService.deleteVariant(100L);
 
         verify(productVariantRepository, times(1)).delete(sampleVariant);
+    }
+
+    @Test
+    void refusesDeletionWhenAnOrderReferencesTheVariant() {
+        var usage = mock(ProductVariantRepository.VariantUsage.class);
+        when(usage.getOrdered()).thenReturn(true);
+        when(productVariantRepository.lockForDeletion(100L)).thenReturn(Optional.of(sampleVariant));
+        when(productVariantRepository.findUsage(List.of(100L))).thenReturn(List.of(usage));
+
+        assertThrows(com.fashion.backend.common.exception.ConflictException.class,
+                () -> productService.deleteVariant(100L));
+        verify(productVariantRepository, never()).delete(any());
     }
 }

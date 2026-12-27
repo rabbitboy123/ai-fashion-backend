@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -101,7 +102,7 @@ public class AuthServiceImpl implements AuthService {
                     principal.getFullName(),
                     principal.getAuthorities().stream().findFirst().map(Object::toString).orElse("ROLE_CUSTOMER")
             );
-        } catch (BadCredentialsException ex) {
+        } catch (BadCredentialsException | LockedException ex) {
             throw new BadRequestException("Email hoặc mật khẩu không chính xác.");
         }
     }

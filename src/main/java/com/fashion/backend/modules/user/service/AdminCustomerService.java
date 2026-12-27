@@ -41,7 +41,7 @@ public class AdminCustomerService {
                 .stream().collect(Collectors.toMap(OrderRepository.CustomerOrderCount::getUserId,
                         OrderRepository.CustomerOrderCount::getOrderCount));
         Page<AdminCustomerSummaryResponse> result = users.map(user -> new AdminCustomerSummaryResponse(
-                user.getId(), user.getFullName(), user.getEmail(), user.getCreatedAt(),
+                user.getId(), user.getFullName(), user.getEmail(), user.getStatus(), user.getCreatedAt(),
                 counts.getOrDefault(user.getId(), 0L)));
         return PageResponse.from(result);
     }
@@ -50,7 +50,7 @@ public class AdminCustomerService {
         User user = userRepository.findById(id)
                 .filter(candidate -> candidate.getRole() == RoleType.ROLE_CUSTOMER)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng với ID: " + id));
-        return new AdminCustomerDetailResponse(user.getId(), user.getFullName(), user.getEmail(),
+        return new AdminCustomerDetailResponse(user.getId(), user.getFullName(), user.getEmail(), user.getStatus(),
                 user.getCreatedAt(), orderService.getUserOrders(id));
     }
 }
